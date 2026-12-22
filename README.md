@@ -1,78 +1,118 @@
-# Annotation-Efficient Retinal Vessel Segmentation
+# Annotation-efficient retinal vessel segmentation
 
-## Dataset
+[![tests](https://github.com/kardakyol/efficient-retinal-vessel/actions/workflows/tests.yml/badge.svg)](https://github.com/kardakyol/efficient-retinal-vessel/actions/workflows/tests.yml)
 
-https://www.kaggle.com/datasets/ipythonx/retinal-vessel-segmentation
+Labelling blood vessels in a retinal photograph means marking them pixel by pixel. This project asks how much of that work can be skipped: if every training image has only **one labelled box of 128 x 128 pixels**, 0.38% of all training pixels, how close can a segmentation model get to one trained on complete labels?
 
-## Repository layout
+It is the code of my MSc dissertation at Newcastle University (2026), with the evaluation revised since then.
 
-```
-core/          shared model, data loading, training loop
-experiments/   experiments
-selflabel/     incremental self-labelling loop
-figures/       plotting scripts that read JSON from results/ and emit base diagrams
-results/       JSON produced by the experiment scripts
-```
+## Results
 
----
-
-## Script -> output -> dissertation artefact
-
-| Script | Output in results/ | Dissertation artefact |
+| Training labels | Dice, 18 test images | Share of full supervision |
 |---|---|---|
-| headline_fixed_split.py | nondet_split42_seed*.json, repeat_*.json | Tables 2, 7, 8 · §5 |
-| experiments_random_sweep_v2.py | sweep_results_v2.json | Figure 1 · §4.2 |
-| ablations_factorial_v2.py | factorial_results.json | Table 4 (upper) · Figures 18, 19 |
-| comparative_baseline.py | comparative_results.json | Table 5 · §4.4 |
-| phase2_guidance.py --compare | p2_compare_summary.json | Table 4 (lower) · Figure 20 |
-| phase2_guidance.py --confidence_loop | p2_feedback_summary.json | Figures 24, 25 |
-| phase2_guidance.py --frontier | p2_frontier_summary.json | Figure 26 · A.6 |
-| sampler_timing.py | sampler_timing.json | Figure 16 · A.3 |
-| frangi_sigma_robustness_v2.py | sigma_robustness_results.json | Figure 17 |
-| coverage_matched_v2.py | coverage_matched_results.json | A.3 |
-| experiments_incremental_annotation_v2.py | incremental_v2_results.json | Figure 21 · A.4 |
-| ablations.py | seed*_ablation/ablation_{patch_size,pretrained,threshold}.json | A.2 · §3.4 |
-| experiments_extended.py | lambda_ablation.json, entropy_error.json | A.6 · §4.6 |
+| Every pixel | 0.756 ± 0.003 | 100% |
+| One box, loss masked to the box | 0.690 ± 0.018 | 91.3% |
+| One box, image cropped to the box | 0.647 ± 0.038 | 85.6% |
 
----
+<img src="docs/headline.png" width="640" alt="Dot plot of the test Dice of five training seeds per arm. Every pixel labelled: mean 0.756. One box with the loss masked: mean 0.690. One box with the image cropped: mean 0.647. Lines join the two box arms of the same seed.">
 
-## Running the experiments
+Mean ± standard deviation over five training seeds, on one fixed partition of 63 training, 12 validation and 18 test images. The per-seed scores are in [`results/corrected_rerun.json`](results/corrected_rerun.json).
 
-| Result in results/ | Command |
-|---|---|
-| nondet_split42_seed*.json | python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse selflabel lossmask |
-| repeat_nondet_split42_seed42_r*.json | python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse --seeds 42 --repeats 3 --tag repeat_nondet |
-| repeat_det_split42_seed42_r*.json | as above, plus --deterministic --tag repeat_det |
-| sweep_results_v2.json | python -m retinal_selflabel.experiments.experiments_random_sweep_v2 --seeds 42 123 7 |
-| factorial_results.json | python -m retinal_selflabel.experiments.ablations_factorial_v2 |
-| comparative_results.json | python -m retinal_selflabel.experiments.comparative_baseline |
-| p2_compare_summary.json | python -m retinal_selflabel.experiments.phase2_guidance --compare |
-| p2_feedback_summary.json | python -m retinal_selflabel.experiments.phase2_guidance --confidence_loop |
-| p2_frontier_summary.json | python -m retinal_selflabel.experiments.phase2_guidance --frontier |
-| sampler_timing.json | python -m retinal_selflabel.experiments.sampler_timing |
-| sigma_robustness_results.json | python -m retinal_selflabel.experiments.frangi_sigma_robustness_v2 |
-| coverage_matched_results.json | python -m retinal_selflabel.experiments.coverage_matched_v2 |
-| incremental_v2_results.json | python -m retinal_selflabel.experiments.experiments_incremental_annotation_v2 |
-| lambda_ablation.json, entropy_error.json | python -m retinal_selflabel.experiments.experiments_extended |
-| seed*_ablation/ablation_*.json | no CLI - ablations.py is a module of functions, called directly from a driver |
+Both box arms see the same labels. Cropping throws the rest of the image away. Masking keeps the whole image as input and switches the loss off outside the box, which gives 0.043 more Dice (better in 5 of 5 seeds, paired t-test p = 0.024).
 
-Every script defaults to the seeds that were actually used, with one exception: experiments_random_sweep_v2 defaults to --seeds 42, while the reported sweep used 42 123 7. Pass them explicitly, as above.
+The self-labelling arm is being scored again with the current code and will be added to the table.
 
-Scripts write under --out_dir (./outputs_new for most, ./outputs for experiments_extended and run_selflabel, ./outputs_phase2 for phase2_guidance). They do not write into results/; the JSON committed there is the copy the dissertation refers to.
+## How it works
 
----
+| Arm | Input | Loss |
+|---|---|---|
+| `full` | whole image, resized to 512 x 512 | all pixels |
+| `sparse` | the 128 x 128 box, at native resolution | all pixels of the crop |
+| `lossmask` | whole image, resized to 512 x 512 | pixels inside the box only |
+| `selflabel` | the `sparse` model, fine-tuned on a region that grows outwards from the box | the labelled box, plus confident predictions at half weight |
 
-## Notes for anyone re-running this code
+All arms use a U-Net with an ImageNet ResNet-34 encoder and early stopping on the validation images. The loss is binary cross-entropy plus Dice, or weighted cross-entropy while self-labelling. The box is placed at random, with at least 1% vessel pixels inside it.
 
-### Figures are hand-finished
+## Install
 
-The scripts in figures/ generate the **base** diagram from the JSON in results/. The figures printed in the dissertation are those diagrams after manual editing in SVG (labels, spacing, styling). Re-running a figure script reproduces the underlying numbers and the general layout, but not the exact image that appears in the text.
+```bash
+git clone https://github.com/kardakyol/efficient-retinal-vessel.git
+cd efficient-retinal-vessel
+pip install -r requirements.txt
+```
 
-### Phase 2 uses a different split policy
+## Data
 
-phase2_guidance.py draws a **new partition for every seed**. Every other script uses the **fixed** partition with split_seed=42. This is deliberate and is stated in §3.1 of the dissertation. It matters when comparing Phase 2 numbers directly against fixed-split results.
+The images come from three public datasets, collected in [one Kaggle dataset](https://www.kaggle.com/datasets/ipythonx/retinal-vessel-segmentation): DRIVE (20 images), CHASE_DB1 (28) and HRF (45). Unpack it into `data/`. Each of them has its own terms of use.
 
-### Code that runs but is not used
+[`splits/split42.json`](splits/split42.json) lists the images of each part by name, so the partition is the same on every machine.
 
-- **experiments_extended.py** contains five experiments. Only lambda_ablation() and entropy_error() feed the dissertation (A.6 · §4.6). The other three execute and write output, but nothing in the text depends on them.
-- **run_selflabel.py**: main() is not used. headline_fixed_split.py imports run_self_labelling() from this module directly, and that is the entry point for the reported self-labelling runs.
+## Run
+
+```bash
+# the comparison in the table above, --amp switches mixed precision on
+python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse lossmask --amp
+
+# the box arms only, with one seed
+python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms sparse lossmask --seeds 42
+```
+
+[`docs/REPRODUCING.md`](docs/REPRODUCING.md) lists the command behind every table and figure of the dissertation.
+
+## Tests
+
+```bash
+pip install pytest
+pytest
+```
+
+The tests build a small synthetic dataset, so they need neither the images nor a GPU. They check what can bias a score without raising an error: the scoring, the loss mask, the channel order, the split and the augmentation. They run on every push.
+
+## Changes since the dissertation
+
+The code as submitted is commit [`4d7567f`](https://github.com/kardakyol/efficient-retinal-vessel/tree/4d7567f946a41fc53a247584b038cf5e1006df6a), and the other files in `results/` were produced by it. After submission I went through the evaluation again and changed the points below. Each of them has a test.
+
+| | As submitted | Now |
+|---|---|---|
+| Scoring | batch statistics of the test batch | evaluation mode |
+| Region that is scored | the whole frame, black border included | the field of view |
+| Average | over batches | over images |
+| Channel order | reversed in the cropped arm only | RGB in every arm |
+| Split | depended on the order the files were listed in | stored by image name |
+| Augmentation | repeated the same draws every epoch | new draws every epoch |
+| Loss of the masked arm | its own version, with Dice pooled over the batch | the same loss as the other arms |
+
+The submitted code gave 0.743 with full labels, 0.715 with masking and 0.689 with cropping. Its partition was a different one, with only 4 of the current 18 test images in it, so the two sets of numbers cannot be compared directly. The order of the three arms is the same.
+
+## Limitations
+
+* 18 test images and one partition. The five seeds measure the variation of training, not of the choice of test images.
+* CHASE_DB1 holds both eyes of each child and the partition is made by image, so two eyes of one child can fall into different parts.
+* CHASE_DB1 comes without field-of-view masks, so its images are scored over the whole frame.
+* The box needs at least 1% vessel pixels. An annotator who picks the box has to look for vessels first.
+
+## Layout
+
+```
+retinal_selflabel/
+  core/          datasets, box sampling, model, losses, training and scoring
+  selflabel/     the self-labelling loop
+  experiments/   one script per experiment
+  figures/       plotting scripts
+splits/          the fixed partition
+results/         scores, as JSON
+tests/
+docs/
+```
+
+## Citation
+
+```bibtex
+@misc{akyol2026annotation,
+  author = {Akyol, Kaan Arda},
+  title  = {Annotation-efficient retinal vessel segmentation},
+  year   = {2026},
+  note   = {MSc dissertation code, Newcastle University},
+  url    = {https://github.com/kardakyol/efficient-retinal-vessel}
+}
+```
