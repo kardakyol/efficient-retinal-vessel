@@ -1,0 +1,49 @@
+{
+ "what": "headline comparison on splits/split42.json, scored in evaluation mode inside the field of view, mean over images",
+ "images": {
+  "train": 63,
+  "val": 12,
+  "test": 18
+ },
+ "img_size": 512,
+ "gpu": "Tesla T4",
+ "torch": "2.14.1+cu130",
+ "mixed_precision": true,
+ "test_images": [
+  "HRF/07_g",
+  "HRF/07_h",
+  "HRF/11_g",
+  "HRF/03_dr",
+  "HRF/10_dr",
+  "HRF/02_g",
+  "HRF/09_h",
+  "HRF/13_g",
+  "HRF/03_h",
+  "DRIVE/23_training",
+  "DRIVE/22_training",
+  "DRIVE/27_training",
+  "DRIVE/28_training",
+  "CHASE/Image_02L",
+  "CHASE/Image_06L",
+  "CHASE/Image_04L",
+  "CHASE/Image_08L",
+  "CHASE/Image_04R"
+ ],
+ "runs": [
+  {"arm": "full", "seed": 42, "coverage": 1.0, "dice": 0.7576, "iou": 0.6109, "sensitivity": 0.7254, "specificity": 0.9807, "dice_by_dataset": {"HRF": 0.7311, "DRIVE": 0.767, "CHASE": 0.7976}, "dice_per_image": [0.72, 0.7693, 0.734, 0.7161, 0.7312, 0.7395, 0.732, 0.6961, 0.7417, 0.7524, 0.7512, 0.7753, 0.7892, 0.7954, 0.7856, 0.8194, 0.7924, 0.7951]},
+  {"arm": "full", "seed": 123, "coverage": 1.0, "dice": 0.7519, "iou": 0.6034, "sensitivity": 0.7121, "specificity": 0.9816, "dice_by_dataset": {"HRF": 0.7328, "DRIVE": 0.7528, "CHASE": 0.7857}, "dice_per_image": [0.7249, 0.7712, 0.7339, 0.7066, 0.7318, 0.7427, 0.7377, 0.6991, 0.7473, 0.7212, 0.7386, 0.7677, 0.7837, 0.7852, 0.7792, 0.806, 0.7855, 0.7726]},
+  {"arm": "full", "seed": 7, "coverage": 1.0, "dice": 0.7549, "iou": 0.6076, "sensitivity": 0.7064, "specificity": 0.9837, "dice_by_dataset": {"HRF": 0.7373, "DRIVE": 0.7332, "CHASE": 0.8037}, "dice_per_image": [0.7353, 0.7631, 0.7421, 0.7212, 0.7456, 0.7517, 0.7264, 0.708, 0.7426, 0.6848, 0.7235, 0.7495, 0.7752, 0.7998, 0.7935, 0.8257, 0.7983, 0.8013]},
+  {"arm": "full", "seed": 2024, "coverage": 1.0, "dice": 0.755, "iou": 0.6077, "sensitivity": 0.7266, "specificity": 0.9801, "dice_by_dataset": {"HRF": 0.7269, "DRIVE": 0.7655, "CHASE": 0.7973}, "dice_per_image": [0.7157, 0.7675, 0.7268, 0.7013, 0.7271, 0.7365, 0.7341, 0.6909, 0.7419, 0.7538, 0.7438, 0.7748, 0.7895, 0.7983, 0.7933, 0.8184, 0.7764, 0.7999]},
+  {"arm": "full", "seed": 31337, "coverage": 1.0, "dice": 0.7604, "iou": 0.6147, "sensitivity": 0.7267, "specificity": 0.9815, "dice_by_dataset": {"HRF": 0.7314, "DRIVE": 0.7692, "CHASE": 0.8055}, "dice_per_image": [0.7227, 0.7615, 0.7323, 0.7214, 0.7378, 0.7438, 0.7238, 0.6987, 0.7404, 0.7503, 0.7543, 0.778, 0.7943, 0.797, 0.798, 0.833, 0.7923, 0.807]},
+  {"arm": "lossmask", "seed": 42, "coverage": 0.003846, "dice": 0.7053, "iou": 0.5459, "sensitivity": 0.7086, "specificity": 0.9694, "dice_by_dataset": {"HRF": 0.6813, "DRIVE": 0.7287, "CHASE": 0.7299}, "dice_per_image": [0.6478, 0.7436, 0.6781, 0.6326, 0.6776, 0.6924, 0.7084, 0.6405, 0.7104, 0.7045, 0.7253, 0.7391, 0.746, 0.7235, 0.7508, 0.7246, 0.7279, 0.7228]},
+  {"arm": "lossmask", "seed": 123, "coverage": 0.003846, "dice": 0.7057, "iou": 0.5461, "sensitivity": 0.6884, "specificity": 0.9735, "dice_by_dataset": {"HRF": 0.6899, "DRIVE": 0.7101, "CHASE": 0.7308}, "dice_per_image": [0.6712, 0.734, 0.6889, 0.6428, 0.6889, 0.7048, 0.708, 0.6598, 0.7105, 0.655, 0.7221, 0.7277, 0.7354, 0.731, 0.7216, 0.7415, 0.7357, 0.7241]},
+  {"arm": "lossmask", "seed": 7, "coverage": 0.003846, "dice": 0.695, "iou": 0.5339, "sensitivity": 0.7084, "specificity": 0.9662, "dice_by_dataset": {"HRF": 0.6708, "DRIVE": 0.7095, "CHASE": 0.7269}, "dice_per_image": [0.6433, 0.7311, 0.6733, 0.6073, 0.6755, 0.6743, 0.689, 0.6339, 0.7094, 0.652, 0.7208, 0.7294, 0.7359, 0.7398, 0.733, 0.7286, 0.7289, 0.704]},
+  {"arm": "lossmask", "seed": 2024, "coverage": 0.003846, "dice": 0.6622, "iou": 0.4966, "sensitivity": 0.6547, "specificity": 0.9677, "dice_by_dataset": {"HRF": 0.6609, "DRIVE": 0.6745, "CHASE": 0.6548}, "dice_per_image": [0.6452, 0.7143, 0.6706, 0.5667, 0.6733, 0.6759, 0.678, 0.6355, 0.6888, 0.5574, 0.7058, 0.7056, 0.7293, 0.6558, 0.6637, 0.648, 0.6572, 0.6495]},
+  {"arm": "lossmask", "seed": 31337, "coverage": 0.003846, "dice": 0.682, "iou": 0.5188, "sensitivity": 0.7005, "specificity": 0.9638, "dice_by_dataset": {"HRF": 0.6648, "DRIVE": 0.6988, "CHASE": 0.6995}, "dice_per_image": [0.627, 0.7382, 0.6632, 0.579, 0.6749, 0.6716, 0.6949, 0.6239, 0.7107, 0.6477, 0.7166, 0.7152, 0.7157, 0.7108, 0.7018, 0.6974, 0.6977, 0.6899]},
+  {"arm": "sparse", "seed": 42, "coverage": 0.003846, "dice": 0.6691, "iou": 0.5043, "sensitivity": 0.6511, "specificity": 0.9701, "dice_by_dataset": {"HRF": 0.6301, "DRIVE": 0.697, "CHASE": 0.7169}, "dice_per_image": [0.6158, 0.6682, 0.6438, 0.6107, 0.6331, 0.6429, 0.6337, 0.5884, 0.634, 0.7038, 0.6685, 0.698, 0.7177, 0.7432, 0.7009, 0.7124, 0.7116, 0.7166]},
+  {"arm": "sparse", "seed": 123, "coverage": 0.003846, "dice": 0.6852, "iou": 0.5233, "sensitivity": 0.7041, "specificity": 0.9639, "dice_by_dataset": {"HRF": 0.6567, "DRIVE": 0.684, "CHASE": 0.7375}, "dice_per_image": [0.6261, 0.7196, 0.6623, 0.5843, 0.6693, 0.6695, 0.6919, 0.5994, 0.6874, 0.61, 0.6992, 0.7224, 0.7043, 0.7346, 0.7286, 0.7532, 0.7225, 0.7485]},
+  {"arm": "sparse", "seed": 7, "coverage": 0.003846, "dice": 0.6618, "iou": 0.4971, "sensitivity": 0.6732, "specificity": 0.9625, "dice_by_dataset": {"HRF": 0.6128, "DRIVE": 0.7005, "CHASE": 0.7189}, "dice_per_image": [0.5975, 0.664, 0.6148, 0.573, 0.6179, 0.6272, 0.6146, 0.5816, 0.6245, 0.644, 0.6905, 0.7263, 0.7412, 0.7213, 0.7058, 0.7252, 0.7189, 0.7235]},
+  {"arm": "sparse", "seed": 2024, "coverage": 0.003846, "dice": 0.6273, "iou": 0.4609, "sensitivity": 0.65, "specificity": 0.9547, "dice_by_dataset": {"HRF": 0.5594, "DRIVE": 0.6969, "CHASE": 0.6938}, "dice_per_image": [0.5394, 0.6157, 0.5607, 0.5426, 0.5476, 0.5613, 0.5686, 0.5247, 0.5739, 0.6815, 0.6998, 0.6888, 0.7177, 0.7081, 0.6755, 0.7037, 0.6627, 0.7192]},
+  {"arm": "sparse", "seed": 31337, "coverage": 0.003846, "dice": 0.5911, "iou": 0.4207, "sensitivity": 0.5374, "specificity": 0.9701, "dice_by_dataset": {"HRF": 0.5569, "DRIVE": 0.6362, "CHASE": 0.6166}, "dice_per_image": [0.5442, 0.6011, 0.5643, 0.5454, 0.554, 0.5651, 0.5536, 0.5059, 0.5786, 0.6454, 0.6446, 0.6201, 0.6347, 0.6311, 0.6047, 0.6096, 0.6091, 0.6286]}
+ ]
+}
