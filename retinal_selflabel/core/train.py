@@ -6,10 +6,9 @@ import time
 
 import numpy as np
 import torch
-import torch.nn as nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from torch.utils.data import DataLoader
 
+from retinal_selflabel.core.amp import autocast, make_scaler
 from retinal_selflabel.core.models import create_loss, create_model
 from retinal_selflabel.core.utils import (
     MetricLogger,
@@ -19,8 +18,9 @@ from retinal_selflabel.core.utils import (
 )
 
 # cores
-def train_one_epoch(model, dataloader, criterion, optimizer, device):
+def train_one_epoch(model, dataloader, criterion, optimizer, device, scaler=None):
     model.train()
+    scaler = scaler or make_scaler()
     running_loss = 0.0
     all_metrics = {"dice": 0.0, "iou": 0.0, "sensitivity": 0.0, "specificity": 0.0}
     n_batches = 0
@@ -30,10 +30,13 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device):
         masks = masks.to(device)
         
         optimizer.zero_grad()
-        logits = model(images)
+        with autocast():
+            logits = model(images)
+        logits = logits.float()
         loss = criterion(logits, masks)
-        loss.backward()
-        optimizer.step()
+        scaler.scale(loss).backward()
+        scaler.step(optimizer)
+        scaler.update()
         
         running_loss += loss.item()
         
@@ -54,31 +57,41 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device):
 #evaluation on a dataset
 @torch.no_grad()
 def evaluate(model, dataloader, criterion, device):
+    # batch norm must use its running statistics here. In train mode it would normalise
+    # each batch by itself and also absorb validation images into the running statistics
+    was_training = model.training
+    model.eval()
 
     running_loss = 0.0
     all_metrics = {"dice": 0.0, "iou": 0.0, "sensitivity": 0.0, "specificity": 0.0}
-    n_batches = 0
+    n_images = 0
     
-    for images, masks in dataloader:
-        images = images.to(device)
-        masks = masks.to(device)
+    for batch in dataloader:
+        # a loader built with return_fov also yields the field-of-view mask
+        images, masks = batch[0].to(device), batch[1].to(device)
+        fov = batch[2].to(device) if len(batch) > 2 else None
+        n = images.size(0)
         
-        logits = model(images)
+        with autocast():
+            logits = model(images)
+        logits = logits.float()
         loss = criterion(logits, masks)
         
-        running_loss += loss.item()
+        running_loss += loss.item() * n
         
+        # weight by batch size so that every image counts once, the last batch can be short
         probs = torch.sigmoid(logits)
-        batch_metrics = compute_all_metrics(probs, masks)
+        batch_metrics = compute_all_metrics(probs, masks, fov=fov)
         for k in all_metrics:
-            all_metrics[k] += batch_metrics[k]
+            all_metrics[k] += batch_metrics[k] * n
         
-        n_batches += 1
+        n_images += n
     
-    results = {"loss": running_loss / max(n_batches, 1)}
+    results = {"loss": running_loss / max(n_images, 1)}
     for k in all_metrics:
-        results[k] = all_metrics[k] / max(n_batches, 1)
-    
+        results[k] = all_metrics[k] / max(n_images, 1)
+
+    model.train(was_training)
     return results
 
 
@@ -101,10 +114,11 @@ def train_model(model, train_loader, val_loader, criterion, optimizer,
     print(f"Epochs: {num_epochs} | Patience: {patience} | Train batches: {len(train_loader)} | Val batches: {len(val_loader)}")
     
     start_time = time.time()
+    scaler = make_scaler()
     
     for epoch in range(1, num_epochs + 1):
         # train
-        train_metrics = train_one_epoch(model, train_loader, criterion, optimizer, device)
+        train_metrics = train_one_epoch(model, train_loader, criterion, optimizer, device, scaler)
         logger.update("train", epoch, train_metrics)
         
         # validate

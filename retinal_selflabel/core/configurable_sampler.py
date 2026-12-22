@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import numpy as np
 
-from retinal_selflabel.core.frangi_density import frangi_config, dns_for_samp
+from retinal_selflabel.core.frangi_density import dns_for_samp
 from retinal_selflabel.core.random_box_sampler_v2 import NewRandomizer
 
 @dataclass(frozen=True)

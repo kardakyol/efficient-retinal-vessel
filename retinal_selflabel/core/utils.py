@@ -17,10 +17,18 @@ def set_seed(seed = 42):
     os.environ["PYTHONHASHSEED"] = str(seed)
 
 
-# metrics
-def compute_dice(pred, target, smooth = 1e-6):
+# metrics, fov restricts the count to the circular field of view
+def _flat(pred, target, fov):
     pred = pred.float().view(pred.size(0), -1)
     target = target.float().view(target.size(0), -1)
+    if fov is None:
+        return pred, target
+    m = fov.float().view(fov.size(0), -1)
+    return pred * m, target * m
+
+
+def compute_dice(pred, target, smooth = 1e-6, fov = None):
+    pred, target = _flat(pred, target, fov)
     
     intersection = (pred * target).sum(dim=1)
     union = pred.sum(dim=1) + target.sum(dim=1)
@@ -29,10 +37,9 @@ def compute_dice(pred, target, smooth = 1e-6):
     return dice.mean().item()
 
 
-def compute_iou(pred, target, smooth = 1e-6):
+def compute_iou(pred, target, smooth = 1e-6, fov = None):
 
-    pred = pred.float().view(pred.size(0), -1)
-    target = target.float().view(target.size(0), -1)
+    pred, target = _flat(pred, target, fov)
     
     intersection = (pred * target).sum(dim=1)
     union = pred.sum(dim=1) + target.sum(dim=1) - intersection
@@ -41,10 +48,9 @@ def compute_iou(pred, target, smooth = 1e-6):
     return iou.mean().item()
 
 
-def compute_sensitivity(pred, target, smooth= 1e-6):
+def compute_sensitivity(pred, target, smooth= 1e-6, fov = None):
     # true positive rate
-    pred = pred.float().view(pred.size(0), -1)
-    target = target.float().view(target.size(0), -1)
+    pred, target = _flat(pred, target, fov)
     
     tp = (pred * target).sum(dim=1)
     fn = ((1 - pred) * target).sum(dim=1)
@@ -53,34 +59,31 @@ def compute_sensitivity(pred, target, smooth= 1e-6):
     return sensitivity.mean().item()
 
 
-def compute_specificity(pred, target, smooth= 1e-6):
-    # true negative rate
-    pred = pred.float().view(pred.size(0), -1)
-    target = target.float().view(target.size(0), -1)
+def compute_specificity(pred, target, smooth= 1e-6, fov = None):
+    # true negative rate, outside the fov every pixel is a free true negative
+    pred, target = _flat(pred, target, fov)
+    m = torch.ones_like(pred) if fov is None else fov.float().view(fov.size(0), -1)
     
-    tn = ((1 - pred) * (1 - target)).sum(dim=1)
-    fp = (pred * (1 - target)).sum(dim=1)
+    tn = ((1 - pred) * (1 - target) * m).sum(dim=1)
+    fp = (pred * (1 - target) * m).sum(dim=1)
     
     specificity = (tn + smooth) / (tn + fp + smooth)
     return specificity.mean().item()
 
 
-def compute_all_metrics(pred, target, threshold = 0.5):
+def compute_all_metrics(pred, target, threshold = 0.5, fov = None, cldice = False):
     pred_binary = (pred > threshold).float()
     
     metrics = {
-        "dice": compute_dice(pred_binary, target),
-        "iou": compute_iou(pred_binary, target),
-        "sensitivity": compute_sensitivity(pred_binary, target),
-        "specificity": compute_specificity(pred_binary, target),
+        "dice": compute_dice(pred_binary, target, fov=fov),
+        "iou": compute_iou(pred_binary, target, fov=fov),
+        "sensitivity": compute_sensitivity(pred_binary, target, fov=fov),
+        "specificity": compute_specificity(pred_binary, target, fov=fov),
     }
     
-    # cldice 
-    try:
+    if cldice:
         from retinal_selflabel.core.topology_losses import compute_cldice_metric
         metrics["cldice"] = compute_cldice_metric(pred, target)
-    except ImportError:
-        pass
     return metrics
 
 

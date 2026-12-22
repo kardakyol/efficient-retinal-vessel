@@ -6,14 +6,13 @@ import time
 
 import torch
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 # Project modules
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
     feature_discovery,
     transform_images,
-    sample_splitting,
     dataset_splitting,
 )
 from retinal_selflabel.core.full_image_sparse_dataset import (
@@ -157,9 +156,9 @@ def run_sweep_v2(data_dir, out_dir, box_counts = None, seeds = None, min_size = 
     all_samples = feature_discovery(data_dir)
     train, val, test = dataset_splitting(all_samples, val_frac=0.15, test_frac=0.2, seed=split_seed)
 
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     results_dir = os.path.join(out_dir, "logs", "random_sweep_v2")

@@ -4,7 +4,7 @@ import os
 import time
 
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.configurable_sampler import (
     config_sampler,
@@ -14,7 +14,6 @@ from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
     feature_discovery,
     transform_images,
-    sample_splitting,
     dataset_splitting,
 )
 from retinal_selflabel.core.full_image_sparse_dataset import (
@@ -61,9 +60,9 @@ def run_campaign(train, val, test, cell, seed, style, boxes_per_round, n_rounds,
     assert style in {"warm_start", "from_scratch"}
     set_seed(seed)
 
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     campaign = IncrementalCampaignV2(samples=train, cell=cell, seed=seed, fixed_size=fixed_size,

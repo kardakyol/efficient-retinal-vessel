@@ -3,7 +3,6 @@ import numpy as np
 
 from retinal_selflabel.core.frangi_density import (
     density_cache,
-    frangi_config,
     dns_for_samp,
     resolve_config,
     sample_in_downsampled_frame,

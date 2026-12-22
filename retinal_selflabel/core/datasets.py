@@ -1,5 +1,5 @@
+import json
 import random
-import re
 from pathlib import Path
 
 import albumentations as A
@@ -10,7 +10,7 @@ from albumentations.pytorch import ToTensorV2
 from torch.utils.data import Dataset
 
 # discover the datasets and their image mask pairs
-def feature_discovery(directory):
+def feature_discovery(directory, sort = True):
     root_file = Path(directory)
     datasets = ["DRIVE", "CHASE", "HRF", "STARE"]
     samples = []
@@ -19,45 +19,55 @@ def feature_discovery(directory):
     all_files = []
     valid_extensions = {'.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.gif', '.ppm'}
     
-    for file in root_file.rglob("*"):
+    # the splits below shuffle this list, so its order has to be the same on every machine
+    found = sorted(root_file.rglob("*")) if sort else root_file.rglob("*")
+    for file in found:
         if file.is_file() and not file.name.startswith(".") and file.suffix.lower() in valid_extensions:
             all_files.append(file)
             
     # discover HRF dataset with highest-resolution images
-    hrf_images, hrf_masks = [], []
+    hrf_images, hrf_masks, hrf_fov = [], [], []
     
     for file in all_files:
         if file.parent.name.lower() == "images" and "HRF" in str(file).upper():
             hrf_images.append(file)
         elif file.parent.name.lower() == "manual1" and "HRF" in str(file).upper():
             hrf_masks.append(file)
+        elif file.parent.name.lower() == "mask" and "HRF" in str(file).upper():
+            hrf_fov.append(file)
     
     for image in hrf_images: 
         target_mask = next((m for m in hrf_masks if m.stem == image.stem), None)
         if target_mask:
+            fov = next((f for f in hrf_fov if f.stem == image.stem + "_mask"), None)
             samples.append(
                 {"image_path": str(image), 
                  "mask_path": str(target_mask), 
+                 "fov_path": str(fov) if fov else None,
                  "dataset": "HRF", 
                  "id": image.stem})
             
     
     # discover Drive dataset
-    drive_images, drive_masks = [], []
+    drive_images, drive_masks, drive_fov = [], [], []
     
     for file in all_files:
         if file.parent.name.lower() == "images" and "DRIVE" in str(file).upper():
             drive_images.append(file)
         elif file.parent.name.lower() == "1st_manual" and "DRIVE" in str(file).upper():
             drive_masks.append(file)
+        elif file.parent.name.lower() == "mask" and "DRIVE" in str(file).upper():
+            drive_fov.append(file)
             
     for image in drive_images:
         image_id = image.stem.split("_")[0]
         target_mask = next((m for m in drive_masks if m.stem.split("_")[0] == image_id), None)
         if target_mask:
+            fov = next((f for f in drive_fov if f.stem.split("_")[0] == image_id), None)
             samples.append(
                 {"image_path": str(image), 
                  "mask_path": str(target_mask), 
+                 "fov_path": str(fov) if fov else None,
                  "dataset": "DRIVE", 
                  "id": image.stem})
             
@@ -76,6 +86,7 @@ def feature_discovery(directory):
             samples.append(
                 {"image_path": str(image), 
                  "mask_path": str(target_mask), 
+                 "fov_path": None,
                  "dataset": "CHASE", 
                  "id": image.stem})
             
@@ -99,7 +110,7 @@ def feature_discovery(directory):
 def transform_images(transform_type, img_size=512):
     
     if transform_type == "training":
-        return A.Compose([
+        return A.Compose(additional_targets={"fov": "mask"}, transforms=[
             A.Resize(img_size, img_size),
             A.HorizontalFlip(p=0.5),
             A.VerticalFlip(p=0.5),
@@ -111,7 +122,7 @@ def transform_images(transform_type, img_size=512):
             ToTensorV2(),
         ])
     elif transform_type == "validation":
-        return A.Compose([
+        return A.Compose(additional_targets={"fov": "mask"}, transforms=[
             A.Resize(img_size, img_size),
             A.Normalize(mean=[0.0, 0.0, 0.0], std=[1.0, 1.0, 1.0]),
             ToTensorV2(),
@@ -120,12 +131,26 @@ def transform_images(transform_type, img_size=512):
         raise ValueError(f"Invalid image type: {transform_type}")
 
 
+# fov mask, all ones for a corpus that ships none
+def read_fov(sample, shape):
+    path = sample.get("fov_path")
+    if not path:
+        return np.ones(shape, dtype=np.uint8)
+    fov = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    if fov is None:
+        raise FileNotFoundError(f"Unable to read fov with reference path: {path}")
+    if fov.shape[:2] != shape:
+        fov = cv2.resize(fov, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST)
+    return (fov > 127).astype(np.uint8)
+
+
 # retinal vessel dataset
 class RetinalVesselDataset(Dataset):
-    def __init__(self, samples, transform=None, return_metadata= False):
+    def __init__(self, samples, transform=None, return_metadata= False, return_fov = False):
         self.samples = samples
         self.transform = transform
         self.return_metadata = return_metadata
+        self.return_fov = return_fov
     
     def __len__(self):
         return len(self.samples)
@@ -143,8 +168,14 @@ class RetinalVesselDataset(Dataset):
         
         img_mask = (img_mask > 127).astype(np.uint8)
 
+        fov = read_fov(sample, img.shape[:2]) if self.return_fov else None
+
         if self.transform:
-            augmented = self.transform(image=img, mask=img_mask)
+            if fov is None:
+                augmented = self.transform(image=img, mask=img_mask)
+            else:
+                augmented = self.transform(image=img, mask=img_mask, fov=fov)
+                fov = augmented["fov"]
             img = augmented['image']
             img_mask = augmented['mask']
 
@@ -152,6 +183,10 @@ class RetinalVesselDataset(Dataset):
             img_mask = torch.from_numpy(np.asarray(img_mask))
         float_mask = img_mask.float().unsqueeze(0)
 
+        if self.return_fov:
+            if not torch.is_tensor(fov):
+                fov = torch.from_numpy(np.asarray(fov))
+            return img, float_mask, fov.float().unsqueeze(0)
         if self.return_metadata:
             return img, float_mask, sample
         return img, float_mask
@@ -256,7 +291,6 @@ class SparsePatchDataset(Dataset):
         patch_size = self.patch_size
         
         image = cv2.cvtColor(cv2.imread(sample["image_path"]), cv2.COLOR_BGR2RGB)
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         mask = (cv2.imread(sample["mask_path"], cv2.IMREAD_GRAYSCALE) > 127).astype(np.uint8)
         
         image_patch = image[row:row + patch_size, col:col + patch_size]
@@ -307,6 +341,19 @@ def dataset_splitting(samples, test_frac=0.2, val_frac=0.15, seed=42):
     rel_val_fraction = val_frac / max(1e-9, (1.0 - test_frac))
     rel_val_fraction = min(max((rel_val_fraction), 0.0), 0.9)
     train, val = sample_splitting(train_pool, test_frac=rel_val_fraction, seed=seed + 1)
+    print(f'Split: {len(train)} train, {len(val)} val, {len(test)} test')
+    return train, val, test
+
+
+# a partition stored by image name, so it does not depend on the order files are listed in
+def load_split(samples, path):
+    with open(path) as f:
+        names = json.load(f)
+    by_name = {f"{s['dataset']}/{s['id']}": s for s in samples}
+    missing = [n for part in ("train", "val", "test") for n in names[part] if n not in by_name]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} images of {path} are not in the data folder, first: {missing[0]}")
+    train, val, test = ([by_name[n] for n in names[part]] for part in ("train", "val", "test"))
     print(f'Split: {len(train)} train, {len(val)} val, {len(test)} test')
     return train, val, test
 

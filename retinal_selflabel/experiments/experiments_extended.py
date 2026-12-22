@@ -5,7 +5,7 @@ import os
 import cv2
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
@@ -125,11 +125,11 @@ def run_expansion_comparison(train, val, test, device, patch_size=128, img_size=
     simulator = SparseAnnotationSimulator(train, patch_size=patch_size, patches_per_image=1, seed=seed)
 
     sparse_ds = SparsePatchDataset(train, simulator.patch_info, patch_size=patch_size, transform=get_sparse_training_transforms())
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
 
     sparse_loader = DataLoader(sparse_ds, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset( test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset( test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     model_sparse, _ = run_sparse_baseline(sparse_loader, val_loader, device, num_epochs=150, ckpt_dir=os.path.join(out_dir, "checkpoints"))
@@ -206,7 +206,7 @@ def run_cross_dataset(all_samples, device, patch_size=128, img_size=512, seed=42
         # select the model on a held-out slice of the training dataset
         train_samps, sel_val_samps = sample_splitting(
             train_samps, test_frac=0.2, seed=seed)
-        sel_val_loader = DataLoader(RetinalVesselDataset(sel_val_samps, transform=transform_images("validation", img_size)),
+        sel_val_loader = DataLoader(RetinalVesselDataset(sel_val_samps, transform=transform_images("validation", img_size), return_fov=True),
                                     batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
         print(f"\n Train: {train_ds} ({len(train_samps)}) | Test: others ({len(test_samps)})")
@@ -215,7 +215,7 @@ def run_cross_dataset(all_samples, device, patch_size=128, img_size=512, seed=42
         # Sparse baseline
         sim = SparseAnnotationSimulator(train_samps, patch_size=patch_size, patches_per_image=1, seed=seed)
         sp_ds = SparsePatchDataset(train_samps, sim.patch_info, patch_size=patch_size, transform=get_sparse_training_transforms())
-        val_ds = RetinalVesselDataset(test_samps, transform=transform_images("validation", img_size))
+        val_ds = RetinalVesselDataset(test_samps, transform=transform_images("validation", img_size), return_fov=True)
 
         sp_loader = DataLoader(sp_ds, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
         val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
@@ -233,7 +233,7 @@ def run_cross_dataset(all_samples, device, patch_size=128, img_size=512, seed=42
             if len(ds_samps) == 0:
                 continue
             ds_data = RetinalVesselDataset(
-                ds_samps, transform=transform_images("validation", img_size))
+                ds_samps, transform=transform_images("validation", img_size), return_fov=True)
             ds_loader = DataLoader(ds_data, batch_size=4, shuffle=False,
                                    num_workers=2, pin_memory=True)
             ds_metrics = evaluate(model, ds_loader, criterion, device)
@@ -274,9 +274,9 @@ def run_annotation_budget(train, val, test, device, img_size=512, seed=42, out_d
     results = {}
     criterion = create_loss("bce_dice")
 
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     print("\nFull supervision reference")
@@ -373,11 +373,11 @@ def run_lambda_ablation(train, val, test, device, patch_size=128, img_size=512, 
     simulator = SparseAnnotationSimulator(train, patch_size=patch_size, patches_per_image=1, seed=seed)
 
     sparse_ds = SparsePatchDataset(train, simulator.patch_info, patch_size=patch_size, transform=get_sparse_training_transforms())
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
 
     sparse_loader = DataLoader(sparse_ds, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     model_sparse, _ = run_sparse_baseline(sparse_loader, val_loader, device, num_epochs=150, ckpt_dir=os.path.join(out_dir, "checkpoints"))
@@ -455,11 +455,11 @@ def run_entropy_error_analysis(train, val, test, device, patch_size=128, img_siz
     simulator = SparseAnnotationSimulator(train, patch_size=patch_size, patches_per_image=1, seed=seed)
 
     sparse_ds = SparsePatchDataset(train, simulator.patch_info, patch_size=patch_size, transform=get_sparse_training_transforms())
-    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
 
     sparse_loader = DataLoader(sparse_ds, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
-    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    test_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     model, _ = run_sparse_baseline(sparse_loader, val_loader, device, num_epochs=150, ckpt_dir=os.path.join(out_dir, "checkpoints"))
@@ -470,9 +470,10 @@ def run_entropy_error_analysis(train, val, test, device, patch_size=128, img_siz
     all_errors = []
 
     with torch.no_grad():
-        for images, masks in test_loader:
+        for images, masks, fov in test_loader:
             images = images.to(device)
             masks = masks.to(device)
+            inside = fov.to(device) > 0
 
             logits = model(images)
             probs = torch.sigmoid(logits)
@@ -488,8 +489,8 @@ def run_entropy_error_analysis(train, val, test, device, patch_size=128, img_siz
             pred_binary = (probs > 0.5).float()
             error = (pred_binary - masks).abs()
 
-            all_entropies.append(entropy.cpu().numpy().flatten())
-            all_errors.append(error.cpu().numpy().flatten())
+            all_entropies.append(entropy[inside].cpu().numpy())
+            all_errors.append(error[inside].cpu().numpy())
 
     all_entropies = np.concatenate(all_entropies)
     all_errors = np.concatenate(all_errors)
@@ -533,7 +534,7 @@ def run_entropy_error_analysis(train, val, test, device, patch_size=128, img_siz
     low_entropy = (all_entropies < 0.2).sum()
     mid_entropy = ((all_entropies >= 0.2) & (all_entropies < 0.8)).sum()
     high_entropy = (all_entropies >= 0.8).sum()
-    print(f"\n  Pixel distribution:")
+    print("\n  Pixel distribution:")
     print(f"Low entropy  (<0.2): {low_entropy/total_pixels*100:.1f}% - error rate: {all_errors[all_entropies < 0.2].mean():.4f}")
     print(f"Mid entropy  (0.2-0.8): {mid_entropy/total_pixels*100:.1f}%  - error rate: {all_errors[(all_entropies >= 0.2) & (all_entropies < 0.8)].mean():.4f}")
     if high_entropy > 0:

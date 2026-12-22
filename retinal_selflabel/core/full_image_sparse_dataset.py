@@ -7,7 +7,6 @@ import torch
 from albumentations.pytorch import ToTensorV2
 from torch.utils.data import Dataset
 
-from retinal_selflabel.core.random_box_sampler import BoxPlacement
 
 # transforms
 def get_full_image_sparse_transforms(img_size = 512, train = True):

@@ -2,7 +2,7 @@ import json
 import os
 
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
@@ -34,7 +34,7 @@ def ablation_patch_size(train, test, device, patch_sizes = [32, 64, 96, 128, 256
         sparse_dataset = SparsePatchDataset(samples=train, patch_info=simulator.patch_info, patch_size=ps, 
                                             transform=get_sparse_training_transforms())
         
-        val_dataset = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+        val_dataset = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
         
         train_loader = DataLoader(sparse_dataset, batch_size=max(2, 32 // (ps // 32)), shuffle=True, 
                                   num_workers=2, pin_memory=True,
@@ -99,7 +99,7 @@ def ablation_pretrained(train, test, device,
                                                     patch_size=patch_size, transform=get_sparse_training_transforms())
                 train_loader = DataLoader(sparse_dataset, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
             
-            val_dataset = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+            val_dataset = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
             val_loader = DataLoader(val_dataset, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
             
             model = create_model("unet", "resnet34", encoder_weights, 3, 1)
@@ -151,7 +151,7 @@ def per_dataset_evaluation(model, all_test_samples, device, img_size= 512):
         if len(ds_samples) == 0:
             continue
         
-        ds_dataset = RetinalVesselDataset(ds_samples, transform=transform_images("validation", img_size))
+        ds_dataset = RetinalVesselDataset(ds_samples, transform=transform_images("validation", img_size), return_fov=True)
         ds_loader = DataLoader(ds_dataset, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
         
         metrics = evaluate(model, ds_loader, criterion, device)

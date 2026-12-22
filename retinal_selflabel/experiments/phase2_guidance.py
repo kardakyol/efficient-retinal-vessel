@@ -8,7 +8,7 @@ import numpy as np
 import torch
 from torch.optim import Adam
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
@@ -177,7 +177,7 @@ def train_base_model(train, placements, val, device, img_size, num_epochs, lr, p
     ds = FullImageSparseDataset(train, placements, img_size=img_size, transform=get_full_image_sparse_transforms(img_size, train=True), include_uncovered=True)
     loader = DataLoader(ds, batch_size=bs, shuffle=True, num_workers=0)
 
-    vds = RetinalVesselDataset(val, transform=transform_images("validation", img_size))
+    vds = RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True)
     vloader = DataLoader(vds, batch_size=4, shuffle=False, num_workers=0)
 
     crit = MaskedBCEDiceLoss()
@@ -262,7 +262,7 @@ def run_one(args, train, val, test, cache, device, seeding, growth):
                                        patience=args.selflabel_patience, ckpt_dir=os.path.join(args.out_dir, "ckpt", f"{seeding}_{growth}"),)
     best_model, it_log = labeller.run()
 
-    tds = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size))
+    tds = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size), return_fov=True)
     tloader = DataLoader(tds, batch_size=4, shuffle=False, num_workers=0)
     test_metrics = evaluate(best_model, tloader, create_loss("bce_dice"), device)
 
@@ -327,7 +327,7 @@ def run_confidence_loop(args, train, val, test, cache, device):
     base_model, base_val = train_base_model(train, placements, val, device, args.img_size, args.base_epochs, args.lr, args.base_patience)
     print(f"Shared base | boxes={sum(len(s) for s in init_seeds):4d} | Validation Dice {base_val:.4f}")
 
-    tds = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size))
+    tds = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size), return_fov=True)
     tloader = DataLoader(tds, batch_size=4, shuffle=False, num_workers=0)
     criterion = create_loss("bce_dice")
 

@@ -7,7 +7,7 @@ import time
 import cv2
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.configurable_sampler import config_sampler, factorial_cell
 from retinal_selflabel.core.datasets import (
@@ -164,10 +164,10 @@ def run_comparative(data_dir, out_dir, budgets=None, arms=None, seeds=None, img_
     train, val, test = dataset_splitting(samples, val_frac=0.15, test_frac=0.2, seed=split_seed)
 
     val_loader = DataLoader(
-        RetinalVesselDataset(val, transform=transform_images("validation", img_size)),
+        RetinalVesselDataset(val, transform=transform_images("validation", img_size), return_fov=True),
         batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
     test_loader = DataLoader(
-        RetinalVesselDataset(test, transform=transform_images("validation", img_size)),
+        RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True),
         batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     results_dir = os.path.join(out_dir, "logs", "comparative")

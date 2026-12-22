@@ -6,7 +6,7 @@ import os
 import cv2
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
@@ -15,7 +15,6 @@ from retinal_selflabel.core.datasets import (
     feature_discovery,
     get_sparse_training_transforms,
     transform_images,
-    sample_splitting,
     dataset_splitting,
 )
 from retinal_selflabel.core.models import create_loss
@@ -75,9 +74,9 @@ def train_baselines(train, val, test, device, args, dirs):
     train_full = RetinalVesselDataset(
         train, transform=transform_images("training", args.img_size))
     val_full = RetinalVesselDataset(
-        val, transform=transform_images("validation", args.img_size))
+        val, transform=transform_images("validation", args.img_size), return_fov=True)
     test_full = RetinalVesselDataset(
-        test, transform=transform_images("validation", args.img_size))
+        test, transform=transform_images("validation", args.img_size), return_fov=True)
     
     loader_train_full = DataLoader(train_full, batch_size=4, shuffle=True, num_workers=2, pin_memory=True)
     loader_val = DataLoader(val_full, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
@@ -126,7 +125,7 @@ def run_self_labelling(model_sparse, train, val, test, simulator, device, args, 
         mask = cv2.imread(sample["mask_path"], cv2.IMREAD_GRAYSCALE)
         mask = (mask > 127).astype(np.float32)
         
-        visualize_expansion_process(img, mask, manager, i, save_path=os.path.join(dirs["figures"], "expansion_init_{i+1}.png"), show=False)
+        visualize_expansion_process(img, mask, manager, i, save_path=os.path.join(dirs["figures"], f"expansion_init_{i+1}.png"), show=False)
     
     # run self-labelling from sparse model
     model_sl = copy.deepcopy(model_sparse)
@@ -139,10 +138,10 @@ def run_self_labelling(model_sparse, train, val, test, simulator, device, args, 
     best_model, iteration_log = labeller.run()
     
     # final evaluation
-    val_dataset = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size))
-    val_loader = DataLoader(val_dataset, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
+    test_dataset = RetinalVesselDataset(test, transform=transform_images("validation", args.img_size), return_fov=True)
+    test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
     criterion = create_loss("bce_dice")
-    metrics_sl = evaluate(best_model, val_loader, criterion, device)
+    metrics_sl = evaluate(best_model, test_loader, criterion, device)
     
     # visualize final expansion state
     for i in range(min(3, len(train))):

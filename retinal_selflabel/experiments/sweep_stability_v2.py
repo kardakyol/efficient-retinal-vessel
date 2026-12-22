@@ -4,7 +4,7 @@ import json
 import os
 
 import torch
-from torch.utils.data import DataLoader
+from retinal_selflabel.core.loaders import DataLoader
 
 from retinal_selflabel.core.datasets import (
     RetinalVesselDataset,
@@ -31,7 +31,7 @@ def run_stability(data_dir, out_dir, ns = None, extra_seeds = None, min_size = 3
 
     all_samples = feature_discovery(data_dir)
     train, test = sample_splitting(all_samples, test_frac=0.2, seed=split_seed)
-    val_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size))
+    val_ds = RetinalVesselDataset(test, transform=transform_images("validation", img_size), return_fov=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=2, pin_memory=True)
 
     sweep_results_dir = os.path.join(out_dir, "logs", "random_sweep_v2")

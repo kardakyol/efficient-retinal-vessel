@@ -7,8 +7,10 @@ import cv2
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import Dataset
 
+from retinal_selflabel.core.amp import autocast, make_scaler
+from retinal_selflabel.core.loaders import DataLoader
 from retinal_selflabel.core.models import create_loss
 from retinal_selflabel.core.utils import save_checkpoint
 
@@ -162,6 +164,7 @@ class IncrementalSelfLabeller:
         self.iteration_log = []
         self.best_model_wts = copy.deepcopy(model.state_dict())
         self.best_dice = 0.0
+        self._val_batches = None
 
     def run(self):
         print("Incremental Self-Labelling (logit confidence + rollback)")
@@ -233,7 +236,9 @@ class IncrementalSelfLabeller:
                 img_r = cv2.resize(img, (self.img_size, self.img_size))
                 img_tensor = torch.from_numpy(img_r.astype(np.float32) / 255.0).permute(2, 0, 1).unsqueeze(0).to(self.device)
 
-                logits = self.model(img_tensor)
+                with autocast():
+                    logits = self.model(img_tensor)
+                logits = logits.float()
                 log_np = logits.squeeze().cpu().numpy()
                 prb_np = torch.sigmoid(logits).squeeze().cpu().numpy()
 
@@ -249,8 +254,11 @@ class IncrementalSelfLabeller:
 
     def _finetune(self):
         self.model.train()
+        # labels are fixed during one fine-tuning round and nothing here is random, so build each item once
         dataset = SelfLabellingDataset(self.train, self.manager, self.img_size, self.pseudo_weight)
-        loader = DataLoader(dataset, batch_size=4, shuffle=True, num_workers=0, pin_memory=True)
+        items = [tuple(t.to(self.device) for t in dataset[i]) for i in range(len(dataset))]
+        loader = DataLoader(items, batch_size=4, shuffle=True, num_workers=0)
+        scaler = make_scaler()
 
         # use topology-aware loss if enabled
         if self.use_cldice:
@@ -271,11 +279,14 @@ class IncrementalSelfLabeller:
                 masks = masks.to(self.device)
                 wts = wts.to(self.device)
                 optimizer.zero_grad()
-                out = self.model(imgs)
-                loss = criterion(out, masks, wts)
-                loss.backward()
+                with autocast():
+                    out = self.model(imgs)
+                loss = criterion(out.float(), masks, wts)
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 epoch_loss += loss.item()
                 n_batches += 1
             avg = epoch_loss / max(n_batches, 1)
@@ -291,22 +302,24 @@ class IncrementalSelfLabeller:
           transform_images,
       )
       from retinal_selflabel.core.train import evaluate
-  
-      val_dataset = RetinalVesselDataset(self.val, transform=transform_images("validation", self.img_size))
-      val_loader = DataLoader(val_dataset, batch_size=4, shuffle=False, num_workers=0, pin_memory=True)
-      overall = evaluate(self.model, val_loader, create_loss("bce_dice"), self.device)
+
+      # validation images never change, so read and resize them once
+      if self._val_batches is None:
+          def batches(samples):
+              data = RetinalVesselDataset(samples, transform=transform_images("validation", self.img_size),
+                                          return_fov=True)
+              return [tuple(t.to(self.device) for t in b)
+                      for b in DataLoader(data, batch_size=4, shuffle=False, num_workers=0)]
+          names = sorted(set(s["dataset"] for s in self.val))
+          self._val_batches = batches(self.val), {
+              n: batches([s for s in self.val if s["dataset"] == n]) for n in names if len(names) > 1}
+
+      all_batches, by_dataset = self._val_batches
+      overall = evaluate(self.model, all_batches, create_loss("bce_dice"), self.device)
   
       # per-dataset breakdown
-      per_dataset = {}
-      datasets = sorted(set(s["dataset"] for s in self.val))
-      for ds_name in datasets:
-          ds_samps = [s for s in self.val if s["dataset"] == ds_name]
-          if not ds_samps:
-              continue
-          ds_data = RetinalVesselDataset(ds_samps, transform=transform_images("validation", self.img_size))
-          ds_loader = DataLoader(ds_data, batch_size=4, shuffle=False, num_workers=0, pin_memory=True)
-          ds_metrics = evaluate(self.model, ds_loader, create_loss("bce_dice"), self.device)
-          per_dataset[ds_name] = float(ds_metrics["dice"])
+      per_dataset = {n: float(evaluate(self.model, b, create_loss("bce_dice"), self.device)["dice"])
+                     for n, b in by_dataset.items()}
   
       overall["per_dataset"] = per_dataset
       return overall
