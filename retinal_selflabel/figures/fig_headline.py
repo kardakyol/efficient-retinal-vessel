@@ -7,7 +7,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ROWS = [("full", "Every pixel labelled"), ("lossmask", "One box,\nloss masked"), ("sparse", "One box,\ncropped")]
+ROWS = [("full", "Every pixel labelled"), ("selflabel", "One box,\nself-labelling"),
+        ("lossmask", "One box,\nloss masked"), ("sparse", "One box,\ncropped")]
+BOX_ARMS = [arm for arm, _ in ROWS[1:]]
 INK, MUTED, GRID, DOT, SURFACE = "#191919", "#666666", "#e4e4e4", "#257de0", "#ffffff"
 
 
@@ -22,12 +24,12 @@ def main():
     dice = {arm: {r["seed"]: r["dice"] for r in runs if r["arm"] == arm} for arm, _ in ROWS}
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
-    fig, ax = plt.subplots(figsize=(6.4, 2.7), facecolor=SURFACE)
+    fig, ax = plt.subplots(figsize=(6.4, 3.4), facecolor=SURFACE)
     height = {arm: len(ROWS) - 1 - i for i, (arm, _) in enumerate(ROWS)}
 
-    # the two box arms use the same boxes for the same seed
+    # the box arms use the same boxes for the same seed
     for seed in dice["sparse"]:
-        ax.plot([dice["sparse"][seed], dice["lossmask"][seed]], [height["sparse"], height["lossmask"]],
+        ax.plot([dice[arm][seed] for arm in BOX_ARMS], [height[arm] for arm in BOX_ARMS],
                 color="#b9b9b9", lw=1, zorder=1)
 
     for arm, _ in ROWS:
@@ -37,7 +39,8 @@ def main():
         ax.plot([mean, mean], [y - 0.24, y + 0.24], color=INK, lw=2, zorder=4)
         # below the last row, the lines run through the space above it
         side, align = (-1, "top") if arm == "sparse" else (1, "bottom")
-        ax.annotate(f"{mean:.3f}", (mean, y + side * 0.31), ha="center", va=align, color=INK, fontweight="bold")
+        ax.annotate(f"{mean:.3f}", (mean, y + side * 0.31), ha="center", va=align, color=INK, fontweight="bold",
+                    bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1.5})
 
     ax.set_yticks([height[arm] for arm, _ in ROWS], [label for _, label in ROWS], color=INK)
     ax.set_ylim(-0.65, len(ROWS) - 0.35)

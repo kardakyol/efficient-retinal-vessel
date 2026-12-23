@@ -11,16 +11,17 @@ It is the code of my MSc dissertation at Newcastle University (2026), with the e
 | Training labels | Dice, 18 test images | Share of full supervision |
 |---|---|---|
 | Every pixel | 0.756 ± 0.003 | 100% |
+| One box, self-labelling | 0.695 ± 0.016 | 91.9% |
 | One box, loss masked to the box | 0.690 ± 0.018 | 91.3% |
 | One box, image cropped to the box | 0.647 ± 0.038 | 85.6% |
 
-<img src="docs/headline.png" width="640" alt="Dot plot of the test Dice of five training seeds per arm. Every pixel labelled: mean 0.756. One box with the loss masked: mean 0.690. One box with the image cropped: mean 0.647. Lines join the two box arms of the same seed.">
+<img src="docs/headline.png" width="640" alt="Dot plot of the test Dice of five training seeds per arm. Every pixel labelled: mean 0.756. One box with self-labelling: mean 0.695. One box with the loss masked: mean 0.690. One box with the image cropped: mean 0.647. Lines join the three box arms of the same seed.">
 
 Mean ± standard deviation over five training seeds, on one fixed partition of 63 training, 12 validation and 18 test images. The per-seed scores are in [`results/corrected_rerun.json`](results/corrected_rerun.json).
 
-Both box arms see the same labels. Cropping throws the rest of the image away. Masking keeps the whole image as input and switches the loss off outside the box, which gives 0.043 more Dice (better in 5 of 5 seeds, paired t-test p = 0.024).
+The three box arms see the same labels. Cropping throws the rest of the image away. Masking keeps the whole image as input and switches the loss off outside the box, which gives 0.043 more Dice (better in 5 of 5 seeds, paired t-test p = 0.024).
 
-The self-labelling arm is being scored again with the current code and will be added to the table.
+Self-labelling starts from the cropped model and adds its own confident predictions around the box. It gives 0.048 more Dice than cropping (5 of 5 seeds, p = 0.017), but is not clearly better than masking (+0.005, 4 of 5 seeds, p = 0.10). The best round on the validation images was one of the first three in every seed. Later rounds did not help.
 
 ## How it works
 
@@ -51,9 +52,9 @@ The images come from three public datasets, collected in [one Kaggle dataset](ht
 
 ```bash
 # the comparison in the table above, --amp switches mixed precision on
-python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse lossmask --amp
+python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse lossmask selflabel --amp
 
-# the box arms only, with one seed
+# cropping and masking only, with one seed
 python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms sparse lossmask --seeds 42
 ```
 
@@ -82,7 +83,7 @@ The code as submitted is commit [`4d7567f`](https://github.com/kardakyol/efficie
 | Augmentation | repeated the same draws every epoch | new draws every epoch |
 | Loss of the masked arm | its own version, with Dice pooled over the batch | the same loss as the other arms |
 
-The submitted code gave 0.743 with full labels, 0.715 with masking and 0.689 with cropping. Its partition was a different one, with only 4 of the current 18 test images in it, so the two sets of numbers cannot be compared directly. The order of the three arms is the same.
+The submitted code gave 0.743 with full labels, 0.715 with self-labelling and with masking, and 0.689 with cropping. Its partition was a different one, with only 4 of the current 18 test images in it, so the two sets of numbers cannot be compared directly. The order of the arms is the same.
 
 ## Limitations
 
