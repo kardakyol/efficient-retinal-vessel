@@ -9,11 +9,11 @@ import torch
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
 from retinal_selflabel.core.datasets import (
-    RetinalVesselDataset, SparseAnnotationSimulator, SparsePatchDataset,
+    MatchedPatchDataset, RetinalVesselDataset, SparseAnnotationSimulator, SparsePatchDataset,
     dataset_splitting, feature_discovery, get_sparse_training_transforms, load_split, transform_images,
 )
 from retinal_selflabel.core.full_image_sparse_dataset import (
-    FullImageSparseDataset, MaskedBCEDiceLoss, get_full_image_sparse_transforms,
+    BoxOnlyDataset, FullImageSparseDataset, MaskedBCEDiceLoss, get_full_image_sparse_transforms,
 )
 from retinal_selflabel.core import amp
 from retinal_selflabel.core.amp import autocast, make_scaler
@@ -58,9 +58,9 @@ def box_placements(train_s, simulator):
 
 # loss-masked arm
 def train_lossmasked(train_s, loader_val, simulator, device,
-                     img_size, num_epochs, patience, lr=1e-3):
+                     img_size, num_epochs, patience, lr=1e-3, dataset_class=FullImageSparseDataset):
     placements = box_placements(train_s, simulator)
-    dataset = FullImageSparseDataset(
+    dataset = dataset_class(
         train_s, placements, img_size=img_size,
         transform=get_full_image_sparse_transforms(img_size, train=True))
     loader = DataLoader(dataset, batch_size=4, shuffle=True, num_workers=2, pin_memory=True)
@@ -111,7 +111,8 @@ def make_args(seed, data_dir, out_dir, img_size, patch_size=128):
                            skip_pretrained_ablation=True, skip_threshold_ablation=True)
 
 ARM_KEY = {"full": "full_supervision", "sparse": "sparse_baseline",
-           "lossmask": "loss_masked", "selflabel": "self_labelling"}
+           "lossmask": "loss_masked", "selflabel": "self_labelling",
+           "matched": "matched_crop", "boxonly": "box_only"}
 
 def split_name(args_cli):
     if args_cli.split_seed is not None:
@@ -180,7 +181,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             del model
             torch.cuda.empty_cache()
 
-        if any(a in arms for a in ("sparse", "selflabel", "lossmask")):
+        if set(arms) != {"full"}:
             simulator = SparseAnnotationSimulator(train, patch_size=sl_args.patch_size, patches_per_image=1, seed=seed)
             out["annotation_coverage"] = float(simulator.get_annotation_coverage())
 
@@ -197,6 +198,26 @@ def run_one(seed, arms, args_cli, repeat=0):
             out["loss_masked"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
             out["loss_masked_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
             out["loss_masked_best_val"] = float(best_val)
+            del model
+            torch.cuda.empty_cache()
+
+        # two controls, they separate the scale of the crop from the context around it
+        if "matched" in arms:
+            print("\n arm: crop at test scale")
+            crops = MatchedPatchDataset(train, simulator.patch_info, sl_args.patch_size, sl_args.img_size, transform=get_sparse_training_transforms())
+            mt_loader = DataLoader(crops, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
+            model, _ = run_sparse_baseline(mt_loader, loader_val, device, num_epochs=sl_args.epochs_sparse, ckpt_dir=dirs["checkpoints"])
+            out["matched_crop"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
+            out["matched_crop_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
+            del model
+            torch.cuda.empty_cache()
+
+        if "boxonly" in arms:
+            print("\n arm: loss-masked, no context")
+            model, best_val = train_lossmasked(train, loader_val, simulator, device, sl_args.img_size, sl_args.epochs_sparse, patience=20, dataset_class=BoxOnlyDataset)
+            out["box_only"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
+            out["box_only_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
+            out["box_only_best_val"] = float(best_val)
             del model
             torch.cuda.empty_cache()
 
@@ -229,7 +250,7 @@ def main():
     parser.add_argument("--data_dir", default="data")
     parser.add_argument("--patch_size", type=int, default=128)
     parser.add_argument("--out_dir", required=True)
-    parser.add_argument("--arms", nargs="+", default=["full", "sparse", "selflabel"], choices=["full", "sparse", "selflabel", "lossmask"])
+    parser.add_argument("--arms", nargs="+", default=["full", "sparse", "selflabel"], choices=list(ARM_KEY))
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 123, 7, 2024, 31337])
     parser.add_argument("--split_file", default="splits/split42.json", help="fixed partition, stored by image name")
     parser.add_argument("--split_seed", type=int, default=None, help="draw a new partition with this seed instead")
@@ -253,7 +274,9 @@ def main():
     keys = [("full_supervision", "full supervision"),
             ("sparse_baseline", "sparse baseline (crop)"),
             ("loss_masked", "loss-masked full image"),
-            ("self_labelling", "self-labelling")]
+            ("self_labelling", "self-labelling"),
+            ("matched_crop", "crop at test scale"),
+            ("box_only", "loss-masked, no context")]
     cols = {}
     for k, label in keys:
         dice_values = [r[k]["dice"] for r in runs if k in r]
@@ -286,11 +309,15 @@ def main():
         except Exception:
             pass
 
-    if "loss_masked" in cols and "sparse_baseline" in cols:
-        n = min(len(cols["loss_masked"]), len(cols["sparse_baseline"]))
-        diff = np.array(cols["loss_masked"][:n]) - np.array(cols["sparse_baseline"][:n])
-        print(f"\n Loss masking minus cropping, n={n} per seed {[round(x, 4) for x in diff]}")
-        print(f"mean {diff.mean():+.4f} {int((diff > 0).sum())}/{n} in favour of masking")
+    for first, second, label in (("loss_masked", "sparse_baseline", "Loss masking minus cropping"),
+                                 ("matched_crop", "sparse_baseline", "Crop at test scale minus crop at native scale"),
+                                 ("loss_masked", "matched_crop", "Loss masking minus crop at test scale"),
+                                 ("loss_masked", "box_only", "Loss masking with context minus without")):
+        if first in cols and second in cols:
+            n = min(len(cols[first]), len(cols[second]))
+            diff = np.array(cols[first][:n]) - np.array(cols[second][:n])
+            print(f"\n {label}, n={n} per seed {[round(x, 4) for x in diff]}")
+            print(f"mean {diff.mean():+.4f} {int((diff > 0).sum())}/{n} in favour of the first")
 
     print(f"\nAll run files under {args.out_dir}")
 

@@ -13,15 +13,23 @@ It is the code of my MSc dissertation at Newcastle University (2026), with the e
 | Every pixel | 0.756 ± 0.003 | 100% |
 | One box, self-labelling | 0.695 ± 0.016 | 91.9% |
 | One box, loss masked to the box | 0.690 ± 0.018 | 91.3% |
-| One box, image cropped to the box | 0.647 ± 0.038 | 85.6% |
+| One box, cropped at test scale | 0.692 ± 0.021 | 91.5% |
+| One box, cropped at native scale | 0.647 ± 0.038 | 85.6% |
 
-<img src="docs/headline.png" width="640" alt="Dot plot of the test Dice of five training seeds per arm. Every pixel labelled: mean 0.756. One box with self-labelling: mean 0.695. One box with the loss masked: mean 0.690. One box with the image cropped: mean 0.647. Lines join the three box arms of the same seed.">
+<img src="docs/headline.png" width="640" alt="Dot plot of the test Dice of five training seeds per arm. Every pixel labelled: mean 0.756. One box with self-labelling: mean 0.695. One box with the loss masked: mean 0.690. One box cropped at test scale: mean 0.692. One box cropped at native scale: mean 0.647. Lines join the box arms of the same seed.">
 
 Mean ± standard deviation over five training seeds, on one fixed partition of 63 training, 12 validation and 18 test images. The per-seed scores are in [`results/corrected_rerun.json`](results/corrected_rerun.json).
 
-The three box arms see the same labels. Cropping throws the rest of the image away. Masking keeps the whole image as input and switches the loss off outside the box, which gives 0.043 more Dice (better in 5 of 5 seeds, paired t-test p = 0.024).
+The box arms see the same labels. Cropping throws the rest of the image away. Masking keeps the whole image as input and switches the loss off outside the box. It gives 0.043 more Dice than a crop at native scale (better in 5 of 5 seeds, paired t-test p = 0.024).
 
-Self-labelling starts from the cropped model and adds its own confident predictions around the box. It gives 0.048 more Dice than cropping (5 of 5 seeds, p = 0.017), but is not clearly better than masking (+0.005, 4 of 5 seeds, p = 0.10). The best round on the validation images was one of the first three in every seed. Later rounds did not help.
+**That gain comes from image scale, not from the context around the box.** A crop at native scale shows the vessels at their original width, while every test image is resized to 512 x 512. Two controls take the two effects apart:
+
+* When the crop is cut from the resized image, cropping is level with masking (masking is 0.002 lower, p = 0.8). The change of scale helps most on HRF, whose images shrink the most: +0.073, against +0.019 on CHASE_DB1 and +0.015 on DRIVE.
+* When the masked arm loses its context, because everything outside the box is replaced by a mirrored copy of the box, it drops by only 0.007 (4 of 5 seeds, p = 0.14). It scores 0.683 ± 0.012.
+
+So one box is worth about 91% of full supervision here, and a plain crop gets there too, as long as it has the scale of the test images.
+
+Self-labelling starts from the crop at native scale and adds its own confident predictions around the box. It gives 0.048 more Dice than that crop (5 of 5 seeds, p = 0.017), but is not clearly better than masking (+0.005, 4 of 5 seeds, p = 0.10) or than the crop at test scale (+0.003, 3 of 5 seeds, p = 0.60). The best round on the validation images was one of the first three in every seed. Later rounds did not help.
 
 ## How it works
 
@@ -31,6 +39,8 @@ Self-labelling starts from the cropped model and adds its own confident predicti
 | `sparse` | the 128 x 128 box, at native resolution | all pixels of the crop |
 | `lossmask` | whole image, resized to 512 x 512 | pixels inside the box only |
 | `selflabel` | the `sparse` model, fine-tuned on a region that grows outwards from the box | the labelled box, plus confident predictions at half weight |
+| `matched` | the box, cut from the image after resizing it to 512 x 512, then mirrored at its edges to 128 x 128 | all pixels of the crop |
+| `boxonly` | whole image, with a mirrored copy of the box everywhere outside it | pixels inside the box only |
 
 All arms use a U-Net with an ImageNet ResNet-34 encoder and early stopping on the validation images. The loss is binary cross-entropy plus Dice, or weighted cross-entropy while self-labelling. The box is placed at random, with at least 1% vessel pixels inside it.
 
@@ -52,7 +62,7 @@ The images come from three public datasets, collected in [one Kaggle dataset](ht
 
 ```bash
 # the comparison in the table above, --amp switches mixed precision on
-python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse lossmask selflabel --amp
+python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse matched lossmask selflabel boxonly --amp
 
 # cropping and masking only, with one seed
 python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms sparse lossmask --seeds 42
@@ -83,7 +93,7 @@ The code as submitted is commit [`4d7567f`](https://github.com/kardakyol/efficie
 | Augmentation | repeated the same draws every epoch | new draws every epoch |
 | Loss of the masked arm | its own version, with Dice pooled over the batch | the same loss as the other arms |
 
-The submitted code gave 0.743 with full labels, 0.715 with self-labelling and with masking, and 0.689 with cropping. Its partition was a different one, with only 4 of the current 18 test images in it, so the two sets of numbers cannot be compared directly. The order of the arms is the same.
+The submitted code gave 0.743 with full labels, 0.715 with self-labelling and with masking, and 0.689 with cropping. Its partition was a different one, with only 4 of the current 18 test images in it, so the two sets of numbers cannot be compared directly. The order of those four arms is the same. The arms `matched` and `boxonly` were added after submission.
 
 ## Limitations
 

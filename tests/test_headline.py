@@ -6,7 +6,7 @@ from retinal_selflabel.core import models, train
 from retinal_selflabel.experiments import headline_fixed_split as headline
 
 
-# all four arms, end to end, on tiny images. Checks the wiring, not the scores
+# every arm, end to end, on tiny images. Checks the wiring, not the scores
 def test_all_arms_run(data_dir, tmp_path, monkeypatch):
     def small_model(architecture="unet", encoder="resnet34", encoder_weights="imagenet", in_channels=3, classes=1):
         return models.create_model(architecture, "resnet18", None, in_channels, classes)
@@ -24,7 +24,7 @@ def test_all_arms_run(data_dir, tmp_path, monkeypatch):
 
     args = Namespace(data_dir=str(data_dir), out_dir=str(tmp_path), patch_size=32, img_size=64, tag=None, force=False,
                      deterministic=False, no_cuda=True, split_file=None, split_seed=42)
-    result = headline.run_one(42, ["full", "sparse", "lossmask", "selflabel"], args)
+    result = headline.run_one(42, list(headline.ARM_KEY), args)
 
     assert (tmp_path / "nondet_split42_seed42_r0.json").exists()
     for arm in headline.ARM_KEY.values():

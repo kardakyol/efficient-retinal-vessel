@@ -8,7 +8,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROWS = [("full", "Every pixel labelled"), ("selflabel", "One box,\nself-labelling"),
-        ("lossmask", "One box,\nloss masked"), ("sparse", "One box,\ncropped")]
+        ("lossmask", "One box,\nloss masked"), ("matched", "One box, cropped\nat test scale"),
+        ("sparse", "One box, cropped\nat native scale")]
 BOX_ARMS = [arm for arm, _ in ROWS[1:]]
 INK, MUTED, GRID, DOT, SURFACE = "#191919", "#666666", "#e4e4e4", "#257de0", "#ffffff"
 
@@ -24,7 +25,7 @@ def main():
     dice = {arm: {r["seed"]: r["dice"] for r in runs if r["arm"] == arm} for arm, _ in ROWS}
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
-    fig, ax = plt.subplots(figsize=(6.4, 3.4), facecolor=SURFACE)
+    fig, ax = plt.subplots(figsize=(6.4, 4.0), facecolor=SURFACE)
     height = {arm: len(ROWS) - 1 - i for i, (arm, _) in enumerate(ROWS)}
 
     # the box arms use the same boxes for the same seed

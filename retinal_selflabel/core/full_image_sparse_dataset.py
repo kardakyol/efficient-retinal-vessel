@@ -63,14 +63,17 @@ class FullImageSparseDataset(Dataset):
             m[r0:r1, c0:c1] = 1
         return m
 
+    def read_image(self, sample_idx):
+        path = self.samples[sample_idx]["image_path"]
+        image = cv2.imread(path)
+        if image is None:
+            raise FileNotFoundError(path)
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
     def __getitem__(self, i):
         sample_idx = self.active_indices[i]
         s = self.samples[sample_idx]
-
-        image = cv2.imread(s["image_path"])
-        if image is None:
-            raise FileNotFoundError(s["image_path"])
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image = self.read_image(sample_idx)
 
         gt = cv2.imread(s["mask_path"], cv2.IMREAD_GRAYSCALE)
         if gt is None:
@@ -86,6 +89,18 @@ class FullImageSparseDataset(Dataset):
         vmask_t = transformed["validity"].float().unsqueeze(0)
 
         return image_t, gt_t, vmask_t
+
+
+# control without context: everything outside the box is a mirrored copy of the box
+class BoxOnlyDataset(FullImageSparseDataset):
+    def read_image(self, sample_idx):
+        image = super().read_image(sample_idx)
+        height, width = image.shape[:2]
+        (box,) = self.placements_by_sample[sample_idx]
+        tile = image[box.row:box.row + box.size, box.col:box.col + box.size]
+        return cv2.copyMakeBorder(tile, box.row, height - box.row - tile.shape[0],
+                                  box.col, width - box.col - tile.shape[1], cv2.BORDER_REFLECT_101)
+
 
 # masked loss
 class MaskedBCEDiceLoss(torch.nn.Module):

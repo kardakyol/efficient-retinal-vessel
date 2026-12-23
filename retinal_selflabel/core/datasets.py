@@ -1,4 +1,5 @@
 import json
+import math
 import random
 from pathlib import Path
 
@@ -303,6 +304,37 @@ class SparsePatchDataset(Dataset):
         
         mask_patch = mask_patch.float().unsqueeze(0)
         return image_patch, mask_patch
+
+
+# control for the crops above: the box is cut from the resized image, so it has the scale of the test images
+class MatchedPatchDataset(SparsePatchDataset):
+    def __init__(self, samples, patch_info, patch_size=128, img_size=512, transform=None):
+        super().__init__(samples, patch_info, patch_size, transform)
+        self.img_size = img_size
+        self.boxes = [self.resized_box(patch) for patch in self.flat_patches]
+        # every crop is mirrored to one size, a multiple of 32 for the encoder
+        longest = max(max(r1 - r0, c1 - c0) for r0, r1, c0, c1 in self.boxes)
+        self.side = max(patch_size, 32 * math.ceil(longest / 32))
+
+    def resized_box(self, patch):
+        height, width = cv2.imread(self.samples[patch["sample_idx"]]["mask_path"], cv2.IMREAD_GRAYSCALE).shape
+        rows, cols = (patch["row"], patch["row"] + self.patch_size), (patch["col"], patch["col"] + self.patch_size)
+        return [round(r * self.img_size / height) for r in rows] + [round(c * self.img_size / width) for c in cols]
+
+    def __getitem__(self, index):
+        sample = self.samples[self.flat_patches[index]["sample_idx"]]
+        image = cv2.cvtColor(cv2.imread(sample["image_path"]), cv2.COLOR_BGR2RGB)
+        mask = (cv2.imread(sample["mask_path"], cv2.IMREAD_GRAYSCALE) > 127).astype(np.uint8)
+        resized = A.Resize(self.img_size, self.img_size)(image=image, mask=mask)
+
+        r0, r1, c0, c1 = self.boxes[index]
+        top, left = (self.side - (r1 - r0)) // 2, (self.side - (c1 - c0)) // 2
+        pads = (top, self.side - (r1 - r0) - top, left, self.side - (c1 - c0) - left)
+        crop = {k: cv2.copyMakeBorder(resized[k][r0:r1, c0:c1], *pads, cv2.BORDER_REFLECT_101) for k in ("image", "mask")}
+        if self.transform:
+            crop = self.transform(**crop)
+        return crop["image"], crop["mask"].float().unsqueeze(0)
+
 
 def get_sparse_training_transforms():
     return A.Compose([

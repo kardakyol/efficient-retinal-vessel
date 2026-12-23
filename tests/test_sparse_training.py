@@ -6,10 +6,11 @@ import torch
 from albumentations.pytorch import ToTensorV2
 
 from retinal_selflabel.core.datasets import (
-    RetinalVesselDataset, SparseAnnotationSimulator, SparsePatchDataset, get_sparse_training_transforms,
+    MatchedPatchDataset, RetinalVesselDataset, SparseAnnotationSimulator, SparsePatchDataset,
+    get_sparse_training_transforms,
 )
 from retinal_selflabel.core.full_image_sparse_dataset import (
-    FullImageSparseDataset, MaskedBCEDiceLoss, get_full_image_sparse_transforms,
+    BoxOnlyDataset, FullImageSparseDataset, MaskedBCEDiceLoss, get_full_image_sparse_transforms,
 )
 from retinal_selflabel.core.loaders import DataLoader, seeded_loaders
 from retinal_selflabel.core.models import create_loss
@@ -40,6 +41,52 @@ def test_the_loss_mask_has_the_size_of_the_box(split, box):
         assert len(boxes) == 1 and boxes[0].size == box
         validity = dataset[index][2]
         assert float(validity.mean()) == pytest.approx(box * box / (height * width), rel=0.1)
+
+
+# the crop at test scale is a piece of the resized image, with mirrored edges
+@pytest.mark.parametrize("img_size, side", [(64, 32), (256, 64)])
+def test_the_matched_crop_is_cut_from_the_resized_image(split, img_size, side):
+    train = split[0]
+    simulator = SparseAnnotationSimulator(train, patch_size=32, patches_per_image=1, seed=42)
+    crops = MatchedPatchDataset(train, simulator.patch_info, 32, img_size, transform=A.Compose([ToTensorV2()]))
+    whole = RetinalVesselDataset(train, transform=A.Compose([A.Resize(img_size, img_size), ToTensorV2()]))
+    assert len(crops) == len(train)
+    for index, patch in enumerate(crops.flat_patches):
+        image, target = crops[index]
+        full_image, full_target = whole[patch["sample_idx"]]
+        assert image.shape[1:] == target.shape[1:] == (side, side)
+
+        height, width = cv2.imread(train[patch["sample_idx"]]["mask_path"], cv2.IMREAD_GRAYSCALE).shape
+        r0, r1, c0, c1 = crops.boxes[index]
+        assert abs((r1 - r0) - 32 * img_size / height) <= 1 and abs((c1 - c0) - 32 * img_size / width) <= 1
+        assert abs(r0 - patch["row"] * img_size / height) <= 0.5 and abs(c0 - patch["col"] * img_size / width) <= 0.5
+        top, left = (side - (r1 - r0)) // 2, (side - (c1 - c0)) // 2
+        inside = slice(top, top + r1 - r0), slice(left, left + c1 - c0)
+        assert torch.equal(image[:, *inside], full_image[:, r0:r1, c0:c1])
+        assert torch.equal(target[:, *inside], full_target.reshape(1, img_size, img_size)[:, r0:r1, c0:c1])
+
+
+# the control without context must not see the pixels outside the box, the masked arm must
+@pytest.mark.parametrize("dataset_class, sees_context", [(BoxOnlyDataset, False), (FullImageSparseDataset, True)])
+def test_only_the_masked_arm_sees_pixels_outside_the_box(split, tmp_path, dataset_class, sees_context):
+    sample = split[0][0]
+    simulator = SparseAnnotationSimulator([sample], patch_size=32, patches_per_image=1, seed=42)
+    placements = box_placements([sample], simulator)
+    (box,) = placements[0]
+    inside = slice(box.row, box.row + box.size), slice(box.col, box.col + box.size)
+    image = cv2.imread(sample["image_path"])
+    changed = 255 - image
+    changed[inside] = image[inside]
+    cv2.imwrite(str(tmp_path / "changed.png"), changed)
+
+    pictures = []
+    for path in (sample["image_path"], str(tmp_path / "changed.png")):
+        dataset = dataset_class([{**sample, "image_path": path}], placements, img_size=image.shape[0],
+                                transform=A.Compose([ToTensorV2()], additional_targets={"validity": "mask"}))
+        pictures.append(dataset[0][0])
+    assert torch.equal(*pictures) != sees_context
+    rgb = torch.from_numpy(cv2.cvtColor(image, cv2.COLOR_BGR2RGB)).permute(2, 0, 1)
+    assert torch.equal(pictures[0][:, *inside], rgb[:, *inside])
 
 
 def test_masked_loss_ignores_pixels_outside_the_box():
