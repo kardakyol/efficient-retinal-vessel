@@ -1,0 +1,47 @@
+{
+  "board": "Dragonwing RB3 Gen 2 Vision Kit",
+  "img_size": 512,
+  "test_images": 18,
+  "setups": {
+    "32-bit on the CPU": {
+      "test_dice": 0.7053,
+      "runs": 90,
+      "median_ms": 583.58,
+      "p95_ms": 595.43,
+      "slowest_ms": 703.3,
+      "layers": {
+        "CPU": 80
+      }
+    },
+    "INT8 on the CPU": {
+      "test_dice": 0.7037,
+      "runs": 90,
+      "median_ms": 125.2,
+      "p95_ms": 127.03,
+      "slowest_ms": 224.0,
+      "layers": {
+        "CPU": 91
+      }
+    },
+    "INT8 on the NPU": {
+      "test_dice": 0.7037,
+      "runs": 90,
+      "median_ms": 15.92,
+      "p95_ms": 16.26,
+      "slowest_ms": 19.41,
+      "layers": {
+        "NPU": 91
+      }
+    },
+    "INT8 file of onnx_int8 on the CPU": {
+      "test_dice": 0.704,
+      "runs": 90,
+      "median_ms": 284.87,
+      "p95_ms": 296.01,
+      "slowest_ms": 304.54,
+      "layers": {
+        "CPU": 77
+      }
+    }
+  }
+}

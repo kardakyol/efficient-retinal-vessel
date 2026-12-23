@@ -50,6 +50,18 @@ class CalibrationImages:
         return next(self.items, None)
 
 
+# ONNX Runtime also lists the output of the model among the inner values. The ONNX format has no place for it
+# there, and Qualcomm's AI Hub refuses the file because of it
+def remove_double_entries(path):
+    import onnx
+    model = onnx.load(path)
+    names = [x.name for x in model.graph.input] + [x.name for x in model.graph.output]
+    for entry in list(model.graph.value_info):
+        if entry.name in names:
+            model.graph.value_info.remove(entry)
+    onnx.save(model, path)
+
+
 def quantise(source, target, images, method):
     from onnxruntime.quantization import CalibrationMethod, QuantFormat, QuantType, quantize_static
     from onnxruntime.quantization.shape_inference import quant_pre_process
@@ -64,6 +76,7 @@ def quantise(source, target, images, method):
                     weight_type=QuantType.QInt8, activation_type=QuantType.QUInt8,
                     calibrate_method=getattr(CalibrationMethod, method), extra_options=options)
     os.remove(prepared)
+    remove_double_entries(target)
 
 
 def main():

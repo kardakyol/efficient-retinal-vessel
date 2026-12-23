@@ -49,6 +49,22 @@ The two 32-bit versions were timed on a copy whose weights were read back from t
 
 **The INT8 file does not score the same on every CPU.** This Xeon can add up 8-bit products directly in 32 bits (VNNI). Without such an instruction ONNX Runtime adds them in 16 bits first, and sums that are too large are [cut off](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html). That is slower, and the same file scores 0.700, as it did on Colab ([`results/onnx_int8.json`](results/onnx_int8.json)).
 
+### On a real board
+
+The same model on a Qualcomm Dragonwing RB3 Gen 2 Vision Kit, a development board with a QCS6490 chip. Qualcomm hosts the board, and [AI Hub](https://workbench.aihub.qualcomm.com) runs the model on it:
+
+| | Dice, 18 test images | One image |
+|---|---|---|
+| 32-bit, on the CPU | 0.705 | 584 ms |
+| INT8, on the CPU | 0.704 | 125 ms |
+| INT8, on the NPU | 0.704 | 16 ms |
+
+The time is the median of 90 runs, five for each test image, without loading and resizing the photo. All three rows use LiteRT, on the CPU with four threads. AI Hub made the INT8 model from the 32-bit ONNX file, calibrated on the same 63 training images. The two INT8 rows are the same file.
+
+The NPU is the part of the chip that is built for neural networks, and every layer of the INT8 model runs on it. The 32-bit model cannot use it. Models that are not quantised run on Qualcomm's NPUs in [16-bit floating point](https://docs.qualcomm.com/bundle/publicresource/80-62010-1/topics/qnn-faqs.md), and the NPU of this chip does not support that.
+
+The INT8 file from the section above runs on this CPU as well, with ONNX Runtime. It takes 285 ms and scores 0.704, so the lower score of the older x86 CPUs does not appear on this Arm CPU. The numbers are in [`results/board_timing.json`](results/board_timing.json).
+
 ## How it works
 
 | Arm | Input | Loss |
@@ -90,6 +106,9 @@ python -m retinal_selflabel.experiments.onnx_int8 --weights outputs/models/nonde
 
 # their time and memory on one CPU core with any retina photo, Linux only. --data_dir also scores them on this CPU
 python -m retinal_selflabel.experiments.onnx_timing --models outputs/onnx/vessel_fp32.onnx outputs/onnx/vessel_int8.onnx --photo photo.jpg --out_dir outputs/onnx --data_dir data
+
+# the same on a Qualcomm board, needs pip install qai-hub and the token of a free AI Hub account in QAI_HUB_API_TOKEN
+python -m retinal_selflabel.experiments.board_timing --fp32 outputs/onnx/vessel_fp32.onnx --int8 outputs/onnx/vessel_int8.onnx --out_dir outputs/onnx
 ```
 
 [`docs/REPRODUCING.md`](docs/REPRODUCING.md) lists the command behind every table and figure of the dissertation.

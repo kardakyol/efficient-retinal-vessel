@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import torch
 
+onnx = pytest.importorskip("onnx")
 pytest.importorskip("onnxruntime")
 pytest.importorskip("onnxscript")
 
@@ -62,6 +63,15 @@ def test_int8_is_smaller_and_finds_the_same_pixels(images, fp32_path, method, tm
     assert os.listdir(tmp_path) == ["int8.onnx"]
     same = (logits(OnnxModel(path), images) > 0) == (logits(OnnxModel(fp32_path), images) > 0)
     assert same.mean() > 0.95
+
+
+# Qualcomm's AI Hub refuses a file that lists its input or output a second time
+def test_int8_lists_every_value_once(images, fp32_path, tmp_path):
+    path = str(tmp_path / "int8.onnx")
+    quantise(fp32_path, path, images[:4], "MinMax")
+    graph = onnx.load(path).graph
+    names = [x.name for x in graph.input] + [x.name for x in graph.output] + [x.name for x in graph.value_info]
+    assert len(names) == len(set(names))
 
 
 def test_script_keeps_the_better_int8_file(data_dir, split, model, tmp_path, monkeypatch):
