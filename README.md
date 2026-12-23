@@ -33,14 +33,21 @@ Self-labelling starts from the crop at native scale and adds its own confident p
 
 ### ONNX and INT8
 
-The masked model of seed 42, exported to ONNX and quantised to 8-bit integers with ONNX Runtime:
+The masked model of seed 42, exported to ONNX, quantised to 8-bit integers with ONNX Runtime, and timed on a single CPU core:
 
-| | File size | Dice, 18 test images |
-|---|---|---|
-| 32-bit | 98.0 MB | 0.705 |
-| INT8 | 24.8 MB | 0.700 |
+| | File size | Dice, 18 test images | One image, one core |
+|---|---|---|---|
+| PyTorch | 97.9 MB | 0.705 | 0.73 s |
+| ONNX, 32-bit | 98.0 MB | 0.705 | 0.48 s |
+| ONNX, INT8 | 24.8 MB | 0.704 | 0.19 s |
 
-The 32-bit ONNX file scores the same as PyTorch. The quantisation is static and per channel. It is calibrated on the 63 training images, without their labels. Percentile calibration was chosen over min-max on the validation images. The scores are in [`results/onnx_int8.json`](results/onnx_int8.json).
+The quantisation is static and per channel. It is calibrated on the 63 training images, without their labels. Percentile calibration was chosen over min-max on the validation images.
+
+The core belongs to an Intel Xeon at 2.1 GHz. The image has 512 x 512 pixels, and the time is the fastest of 50 runs, because other work on that machine can only slow a run down. With INT8 the whole process also needs half the memory, 215 MB instead of 426 MB. The numbers are in [`results/onnx_timing.json`](results/onnx_timing.json).
+
+The two 32-bit versions were timed on a copy whose weights were read back from the INT8 file (`vessel_rebuilt` in the results). It has the same layers as the original, and the values of the weights do not change the time. The Dice in the table is the one of the original weights.
+
+**The INT8 file does not score the same on every CPU.** This Xeon can add up 8-bit products directly in 32 bits (VNNI). Without such an instruction ONNX Runtime adds them in 16 bits first, and sums that are too large are [cut off](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html). That is slower, and the same file scores 0.700, as it did on Colab ([`results/onnx_int8.json`](results/onnx_int8.json)).
 
 ## How it works
 
@@ -80,6 +87,9 @@ python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs -
 
 # the ONNX and INT8 versions of a saved model, needs requirements-onnx.txt
 python -m retinal_selflabel.experiments.onnx_int8 --weights outputs/models/nondet_split42_seed42_r0_lossmask.pt --out_dir outputs/onnx
+
+# their time and memory on one CPU core with any retina photo, Linux only. --data_dir also scores them on this CPU
+python -m retinal_selflabel.experiments.onnx_timing --models outputs/onnx/vessel_fp32.onnx outputs/onnx/vessel_int8.onnx --photo photo.jpg --out_dir outputs/onnx --data_dir data
 ```
 
 [`docs/REPRODUCING.md`](docs/REPRODUCING.md) lists the command behind every table and figure of the dissertation.
@@ -91,7 +101,7 @@ pip install pytest -r requirements-onnx.txt
 pytest
 ```
 
-The tests build a small synthetic dataset, so they need neither the images nor a GPU. They check what can bias a score without raising an error: the scoring, the loss mask, the channel order, the split and the augmentation. They also check that the ONNX and INT8 files agree with the PyTorch model. They run on every push.
+The tests build a small synthetic dataset, so they need neither the images nor a GPU. They check what can bias a score without raising an error: the scoring, the loss mask, the channel order, the split and the augmentation. They also check that the ONNX and INT8 files agree with the PyTorch model, and that the timing uses a single core. They run on every push.
 
 ## Changes since the dissertation
 

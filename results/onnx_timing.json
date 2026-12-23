@@ -1,0 +1,39 @@
+{
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "int8_instructions": [
+    "avx512_vnni",
+    "avx_vnni"
+  ],
+  "img_size": 512,
+  "rounds": 5,
+  "runs_per_round": 10,
+  "models": {
+    "vessel_rebuilt.pt": {
+      "file_mb": 97.914963,
+      "median_ms": 984.1965029999074,
+      "fastest_ms": 729.344570999956,
+      "p95_ms": 1061.3382471499904,
+      "peak_memory_mb": 981.4609375,
+      "cores": 1,
+      "test_dice": 0.7041362590259976
+    },
+    "vessel_rebuilt_fp32.onnx": {
+      "file_mb": 97.972657,
+      "median_ms": 602.9284619999089,
+      "fastest_ms": 482.90610100002596,
+      "p95_ms": 745.2109563000363,
+      "peak_memory_mb": 426.32421875,
+      "cores": 1,
+      "test_dice": 0.7041362590259976
+    },
+    "vessel_int8.onnx": {
+      "file_mb": 24.824307,
+      "median_ms": 217.39516750005805,
+      "fastest_ms": 190.21343000008528,
+      "p95_ms": 292.7982707000524,
+      "peak_memory_mb": 215.0390625,
+      "cores": 1,
+      "test_dice": 0.7039221359623803
+    }
+  }
+}
