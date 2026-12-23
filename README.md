@@ -31,6 +31,17 @@ So one box is worth about 91% of full supervision here, and a plain crop gets th
 
 Self-labelling starts from the crop at native scale and adds its own confident predictions around the box. It gives 0.048 more Dice than that crop (5 of 5 seeds, p = 0.017), but is not clearly better than masking (+0.005, 4 of 5 seeds, p = 0.10) or than the crop at test scale (+0.003, 3 of 5 seeds, p = 0.60). The best round on the validation images was one of the first three in every seed. Later rounds did not help.
 
+### ONNX and INT8
+
+The masked model of seed 42, exported to ONNX and quantised to 8-bit integers with ONNX Runtime:
+
+| | File size | Dice, 18 test images |
+|---|---|---|
+| 32-bit | 98.0 MB | 0.705 |
+| INT8 | 24.8 MB | 0.700 |
+
+The 32-bit ONNX file scores the same as PyTorch. The quantisation is static and per channel. It is calibrated on the 63 training images, without their labels. Percentile calibration was chosen over min-max on the validation images. The scores are in [`results/onnx_int8.json`](results/onnx_int8.json).
+
 ## How it works
 
 | Arm | Input | Loss |
@@ -64,8 +75,11 @@ The images come from three public datasets, collected in [one Kaggle dataset](ht
 # the comparison in the table above, --amp switches mixed precision on
 python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms full sparse matched lossmask selflabel boxonly --amp
 
-# cropping and masking only, with one seed
-python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms sparse lossmask --seeds 42
+# cropping and masking only, with one seed. --save_models keeps the weights in outputs/models
+python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs --arms sparse lossmask --seeds 42 --save_models
+
+# the ONNX and INT8 versions of a saved model, needs requirements-onnx.txt
+python -m retinal_selflabel.experiments.onnx_int8 --weights outputs/models/nondet_split42_seed42_r0_lossmask.pt --out_dir outputs/onnx
 ```
 
 [`docs/REPRODUCING.md`](docs/REPRODUCING.md) lists the command behind every table and figure of the dissertation.
@@ -73,11 +87,11 @@ python -m retinal_selflabel.experiments.headline_fixed_split --out_dir outputs -
 ## Tests
 
 ```bash
-pip install pytest
+pip install pytest -r requirements-onnx.txt
 pytest
 ```
 
-The tests build a small synthetic dataset, so they need neither the images nor a GPU. They check what can bias a score without raising an error: the scoring, the loss mask, the channel order, the split and the augmentation. They run on every push.
+The tests build a small synthetic dataset, so they need neither the images nor a GPU. They check what can bias a score without raising an error: the scoring, the loss mask, the channel order, the split and the augmentation. They also check that the ONNX and INT8 files agree with the PyTorch model. They run on every push.
 
 ## Changes since the dissertation
 

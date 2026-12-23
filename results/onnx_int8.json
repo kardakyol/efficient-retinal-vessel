@@ -1,0 +1,19 @@
+{
+ "weights": "one box, loss masked, seed 42 (the 0.7053 run in corrected_rerun.json)",
+ "calibration_images": 63,
+ "calibration_method": "Percentile",
+ "val_dice": {
+  "fp32": 0.719,
+  "int8_MinMax": 0.71,
+  "int8_Percentile": 0.7106
+ },
+ "test_dice": {
+  "pytorch": 0.7053,
+  "fp32": 0.7053,
+  "int8": 0.6997
+ },
+ "size_mb": {
+  "fp32": 97.97,
+  "int8": 24.82
+ }
+}

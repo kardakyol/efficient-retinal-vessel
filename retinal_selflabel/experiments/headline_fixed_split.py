@@ -140,6 +140,11 @@ def run_one(seed, arms, args_cli, repeat=0):
     for d in dirs.values():
         os.makedirs(d, exist_ok=True)
 
+    def save_model(model, arm):
+        if args_cli.save_models:
+            os.makedirs(os.path.join(args_cli.out_dir, "models"), exist_ok=True)
+            torch.save(model.state_dict(), os.path.join(args_cli.out_dir, "models", f"{run_id}_{arm}.pt"))
+
     device = torch.device("cuda" if (torch.cuda.is_available() and not args_cli.no_cuda) else "cpu")
     set_seed_strict(seed, args_cli.deterministic)
 
@@ -178,6 +183,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             model, _ = run_full_supervision(tr_loader, loader_val, device, num_epochs=sl_args.epochs_baseline, ckpt_dir=dirs["checkpoints"])
             out["full_supervision"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
             out["full_supervision_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
+            save_model(model, "full")
             del model
             torch.cuda.empty_cache()
 
@@ -191,6 +197,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             model_sparse, _ = run_sparse_baseline(sp_loader, loader_val, device,num_epochs=sl_args.epochs_sparse, ckpt_dir=dirs["checkpoints"])
             out["sparse_baseline"] = {k: float(v) for k, v in evaluate(model_sparse, loader_test, criterion, device).items()}
             out["sparse_baseline_per_dataset"] = per_dataset_evaluation(model_sparse, test, device, sl_args.img_size)
+            save_model(model_sparse, "sparse")
 
         if "lossmask" in arms:
             print("\n arm: loss-masked full-image")
@@ -198,6 +205,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             out["loss_masked"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
             out["loss_masked_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
             out["loss_masked_best_val"] = float(best_val)
+            save_model(model, "lossmask")
             del model
             torch.cuda.empty_cache()
 
@@ -209,6 +217,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             model, _ = run_sparse_baseline(mt_loader, loader_val, device, num_epochs=sl_args.epochs_sparse, ckpt_dir=dirs["checkpoints"])
             out["matched_crop"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
             out["matched_crop_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
+            save_model(model, "matched")
             del model
             torch.cuda.empty_cache()
 
@@ -218,6 +227,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             out["box_only"] = {k: float(v) for k, v in evaluate(model, loader_test, criterion, device).items()}
             out["box_only_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
             out["box_only_best_val"] = float(best_val)
+            save_model(model, "boxonly")
             del model
             torch.cuda.empty_cache()
 
@@ -227,6 +237,7 @@ def run_one(seed, arms, args_cli, repeat=0):
             out["self_labelling"] = {k: float(v) for k, v in metrics.items()}
             out["self_labelling_per_dataset"] = per_dataset_evaluation(model, test, device, sl_args.img_size)
             out["iteration_log"] = iteration_log
+            save_model(model, "selflabel")
             del model
             torch.cuda.empty_cache()
 
@@ -261,6 +272,7 @@ def main():
     parser.add_argument("--img_size", type=int, default=512)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no_cuda", action="store_true")
+    parser.add_argument("--save_models", action="store_true", help="keep the weights under <out_dir>/models")
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     amp.enable(args.amp)
